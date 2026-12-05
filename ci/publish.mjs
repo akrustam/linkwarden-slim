@@ -113,6 +113,12 @@ async function validate(input, { run = runCommand, workspace, digestPackaging } 
   const sealed = await sealContext(input, { run, workspace, digestPackaging });
   try {
     await validateSealedContext(input, sealed, { run, runtimePlatforms: TARGET_PLATFORMS });
+    // The transition rehearsal uses the image built above, not a published candidate.
+    if (process.env.GITHUB_EVENT_NAME === 'pull_request' && input.recipe.upstreamTag === 'v2.17.0') {
+      await mustRun('bash', ['ci/upgrade-rehearsal.sh'], {
+        env: { ...process.env, CI_POSTGRES_IMAGE: 'linkwarden-ci-postgres:latest', CI_MEILI_IMAGE: 'linkwarden-ci-meili:latest', CI_IMAGE_REF: 'linkwarden-ci-linux-amd64:latest' },
+      }, run);
+    }
   } finally {
     await rm(sealed.root, { recursive: true, force: true });
   }
