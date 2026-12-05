@@ -34,6 +34,10 @@ done
 
 bash -n "$stack"
 bash -n "$smoke"
+grep -Eq '^[[:space:]]+MEILI_MASTER_KEY: ci-meilisearch-key$' "$runtime"   || fail 'runtime compose must configure the Linkwarden Meilisearch master key'
+if grep -Eq '^[[:space:]]+MEILI_KEY:' "$runtime"; then
+  fail 'runtime compose uses the obsolete MEILI_KEY variable'
+fi
 
 browser_gate_line="$(grep -n '^check_no_local_browser_installs() {' "$smoke" | cut -d: -f1 || true)"
 browser_invariant_line="$(grep -n '^browser_check_output=' "$smoke" | cut -d: -f1 || true)"
@@ -258,13 +262,16 @@ for expected in \
   'NEXTAUTH_URL: http://localhost:3000' \
   'NEXTAUTH_SECRET: ci-nextauth-secret-not-for-production' \
   'MEILI_HOST: http://meilisearch:7700' \
-  'MEILI_KEY: ci-meilisearch-key' \
   'DISABLE_BROWSER: "true"' \
   'condition: service_healthy' \
   'target: 3000'; do
   grep -Fq -- "$expected" "$merged_config" \
     || fail "runtime compose config is missing: $expected"
 done
+
+if [ "$(grep -cE '^[[:space:]]+MEILI_MASTER_KEY: ci-meilisearch-key$' "$merged_config")" -ne 2 ]; then
+  fail 'Linkwarden and Meilisearch must both have the same test master key'
+fi
 
 if grep -Fq -- 'published: "3000"' "$merged_config"; then
   fail 'runtime compose config hardcodes the host port'
