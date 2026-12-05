@@ -16,7 +16,7 @@ async function run() {
   });
   try {
     const token = await encode({
-      token: { id: user.id }, secret: process.env.NEXTAUTH_SECRET, maxAge: 120,
+      token: { id: user.id }, secret: process.env.NEXTAUTH_SECRET, maxAge: 300,
     });
     async function request(path, method, body) {
       const headers = { Authorization: 'Bearer ' + token };
@@ -39,17 +39,25 @@ async function run() {
     // Seed an ordinary URL as pending without ever contacting an external site.
     // The real archive loop would pick it up and crash if it tried Chromium.
     const url = 'https://example.invalid/' + marker;
-    const archive = 'archives/' + stored.collectionId + '/' + created.id + '.html';
-    await prisma.link.update({
-      where: { id: created.id },
-      data: { url, lastPreserved: null, indexVersion: null, monolith: archive },
+    const archive = 'archives/' + stored.collectionId + '/' + marker + '.html';
+    const pending = await prisma.link.create({
+      data: {
+        name: marker + '-pending',
+        collectionId: stored.collectionId,
+        collectionOrder: stored.collectionOrder + 1,
+        createdById: user.id,
+        url,
+        lastPreserved: null,
+        indexVersion: null,
+        monolith: archive,
+      },
     });
-    const meiliUrl = process.env.MEILI_HOST + '/indexes/links/documents/' + created.id;
+    const meiliUrl = process.env.MEILI_HOST + '/indexes/links/documents/' + pending.id;
     const deadline = Date.now() + 90_000;
     let indexed = false;
     while (Date.now() < deadline) {
       const result = await fetch(meiliUrl, {
-        headers: { Authorization: 'Bearer ' + process.env.MEILI_KEY },
+        headers: { Authorization: 'Bearer ' + process.env.MEILI_MASTER_KEY },
         signal: AbortSignal.timeout(10_000),
       });
       if (result.ok && (await result.json()).url === url) {
@@ -61,9 +69,9 @@ async function run() {
     assert.ok(indexed, 'The worker did not index the pending URL in Meilisearch');
     // Give the default 10-second archive loop a cycle to expose a bad launch.
     await new Promise(resolve => setTimeout(resolve, 12_000));
-    const afterWorker = await request('/' + created.id, 'GET');
+    const afterWorker = await request('/' + pending.id, 'GET');
     assert.equal(afterWorker.url, url);
-    const afterIndex = await prisma.link.findUnique({ where: { id: created.id } });
+    const afterIndex = await prisma.link.findUnique({ where: { id: pending.id } });
     assert.equal(afterIndex.monolith, archive, 'Disabled preservation changed an archive reference');
     assert.equal(afterIndex.lastPreserved, null, 'Disabled preservation consumed the archive queue');
     console.log('Authenticated link reads/writes and URL indexing passed without Chromium.');
