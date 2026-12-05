@@ -76,7 +76,7 @@ const collections = [marker + '-a', marker + '-b'];
 async function main() {
   assert.equal(process.env.NEXTAUTH_SECRET, 'ci-nextauth-secret-not-for-production');
   const user = mode === 'seed'
-    ? await prisma.user.create({ data: { username: marker, shareUsageAnalytics: false } })
+    ? await prisma.user.create({ data: { username: marker } })
     : await prisma.user.findUniqueOrThrow({ where: { username: marker } });
   const token = await encode({ token: { id: user.id }, secret: process.env.NEXTAUTH_SECRET, maxAge: 120 });
   async function request(route, method = 'GET', body) {
