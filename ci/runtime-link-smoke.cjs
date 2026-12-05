@@ -36,7 +36,37 @@ async function run() {
     assert.equal(loaded.name, marker);
     const stored = await prisma.link.findUnique({ where: { id: created.id } });
     assert.equal(stored?.name, marker, 'The link did not persist in PostgreSQL');
-    console.log('Authenticated Linkwarden API persisted and loaded a synthetic link.');
+    // Seed an ordinary URL as pending without ever contacting an external site.
+    // The real archive loop would pick it up and crash if it tried Chromium.
+    const url = 'https://example.invalid/' + marker;
+    const archive = 'archives/' + stored.collectionId + '/' + created.id + '.html';
+    await prisma.link.update({
+      where: { id: created.id },
+      data: { url, lastPreserved: null, indexVersion: null, monolith: archive },
+    });
+    const meiliUrl = process.env.MEILI_HOST + '/indexes/links/documents/' + created.id;
+    const deadline = Date.now() + 90_000;
+    let indexed = false;
+    while (Date.now() < deadline) {
+      const result = await fetch(meiliUrl, {
+        headers: { Authorization: 'Bearer ' + process.env.MEILI_KEY },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (result.ok && (await result.json()).url === url) {
+        indexed = true;
+        break;
+      }
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+    assert.ok(indexed, 'The worker did not index the pending URL in Meilisearch');
+    // Give the default 10-second archive loop a cycle to expose a bad launch.
+    await new Promise(resolve => setTimeout(resolve, 12_000));
+    const afterWorker = await request('/' + created.id, 'GET');
+    assert.equal(afterWorker.url, url);
+    const afterIndex = await prisma.link.findUnique({ where: { id: created.id } });
+    assert.equal(afterIndex.monolith, archive, 'Disabled preservation changed an archive reference');
+    assert.equal(afterIndex.lastPreserved, null, 'Disabled preservation consumed the archive queue');
+    console.log('Authenticated link reads/writes and URL indexing passed without Chromium.');
   } finally {
     await prisma.user.delete({ where: { id: user.id } });
   }
