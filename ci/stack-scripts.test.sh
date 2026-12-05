@@ -98,6 +98,12 @@ if [ "$1" = compose ]; then
   case "$1" in
     port) printf '%s\n' '0.0.0.0:49152' ;;
     ps) printf '%s\n' 'container-id' ;;
+    exec)
+      [ "$*" = 'exec -T linkwarden node --input-type=commonjs -' ] || exit 1
+      script=$(cat)
+      [[ "$script" == *'/api/v1/links'* ]] || exit 1
+      printf '%s\n' verified > "$FAKE_LINK_SMOKE_MARKER"
+      ;;
     up|down|logs) ;;
     *) exit 1 ;;
   esac
@@ -182,6 +188,7 @@ EOF
 chmod +x "$fake_bin/docker" "$fake_bin/curl" "$fake_bin/sleep"
 
 PATH="$fake_bin:$PATH" \
+  FAKE_LINK_SMOKE_MARKER="$tmp/link-smoke" \
   FAKE_CONFIG_REQUEST_COUNT="$tmp/config-request-count" \
   CI_PLATFORM=linux/amd64 \
   CI_IMAGE_REF=example.invalid/linkwarden:ci \
@@ -189,6 +196,7 @@ PATH="$fake_bin:$PATH" \
   "${BASH:-bash}" "$smoke"
 [ "$(<"$tmp/config-request-count")" -eq 2 ] \
   || fail 'runtime smoke accepted a config response that was not explicitly HTTP 200'
+[ -s "$tmp/link-smoke" ] || fail 'authenticated runtime smoke did not reach the container'
 
 PATH="$fake_bin:$PATH" \
   CI_POSTGRES_IMAGE=postgres:16-alpine \
