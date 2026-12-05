@@ -34,6 +34,10 @@ done
 
 bash -n "$stack"
 bash -n "$smoke"
+grep -Eq '^[[:space:]]+MEILI_MASTER_KEY: ci-meilisearch-key$' "$runtime"   || fail 'runtime compose must configure the Linkwarden Meilisearch master key'
+if grep -Eq '^[[:space:]]+MEILI_KEY:' "$runtime"; then
+  fail 'runtime compose uses the obsolete MEILI_KEY variable'
+fi
 
 browser_gate_line="$(grep -n '^check_no_local_browser_installs() {' "$smoke" | cut -d: -f1 || true)"
 browser_invariant_line="$(grep -n '^browser_check_output=' "$smoke" | cut -d: -f1 || true)"
@@ -98,6 +102,12 @@ if [ "$1" = compose ]; then
   case "$1" in
     port) printf '%s\n' '0.0.0.0:49152' ;;
     ps) printf '%s\n' 'container-id' ;;
+    exec)
+      [ "$*" = 'exec -T linkwarden node --input-type=commonjs -' ] || exit 1
+      script=$(cat)
+      [[ "$script" == *'/api/v1/links'* ]] || exit 1
+      printf '%s\n' verified > "$FAKE_LINK_SMOKE_MARKER"
+      ;;
     up|down|logs) ;;
     *) exit 1 ;;
   esac
@@ -182,6 +192,7 @@ EOF
 chmod +x "$fake_bin/docker" "$fake_bin/curl" "$fake_bin/sleep"
 
 PATH="$fake_bin:$PATH" \
+  FAKE_LINK_SMOKE_MARKER="$tmp/link-smoke" \
   FAKE_CONFIG_REQUEST_COUNT="$tmp/config-request-count" \
   CI_PLATFORM=linux/amd64 \
   CI_IMAGE_REF=example.invalid/linkwarden:ci \
@@ -189,6 +200,7 @@ PATH="$fake_bin:$PATH" \
   "${BASH:-bash}" "$smoke"
 [ "$(<"$tmp/config-request-count")" -eq 2 ] \
   || fail 'runtime smoke accepted a config response that was not explicitly HTTP 200'
+[ -s "$tmp/link-smoke" ] || fail 'authenticated runtime smoke did not reach the container'
 
 PATH="$fake_bin:$PATH" \
   CI_POSTGRES_IMAGE=postgres:16-alpine \
@@ -250,13 +262,16 @@ for expected in \
   'NEXTAUTH_URL: http://localhost:3000' \
   'NEXTAUTH_SECRET: ci-nextauth-secret-not-for-production' \
   'MEILI_HOST: http://meilisearch:7700' \
-  'MEILI_KEY: ci-meilisearch-key' \
   'DISABLE_BROWSER: "true"' \
   'condition: service_healthy' \
   'target: 3000'; do
   grep -Fq -- "$expected" "$merged_config" \
     || fail "runtime compose config is missing: $expected"
 done
+
+if [ "$(grep -cE '^[[:space:]]+MEILI_MASTER_KEY: ci-meilisearch-key$' "$merged_config")" -ne 2 ]; then
+  fail 'Linkwarden and Meilisearch must both have the same test master key'
+fi
 
 if grep -Fq -- 'published: "3000"' "$merged_config"; then
   fail 'runtime compose config hardcodes the host port'

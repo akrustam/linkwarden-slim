@@ -33,7 +33,7 @@ services:
       NEXTAUTH_URL: http://localhost:3000
       NEXTAUTH_SECRET: change-me-nextauth
       MEILI_HOST: http://meilisearch:7700
-      MEILI_KEY: change-me-meili
+      MEILI_MASTER_KEY: change-me-meili
       # Slim default; omit or set true. For remote browser instead:
       # DISABLE_BROWSER: "false"
       # PLAYWRIGHT_WS_URL: ws://browser:3000/

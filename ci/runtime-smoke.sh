@@ -87,6 +87,9 @@ wait_for_config() {
 
 wait_for_config
 
+# Exercise authenticated application I/O in the disposable runtime stack.
+"${compose[@]}" exec -T linkwarden node --input-type=commonjs - < "$script_dir/runtime-link-smoke.cjs"
+
 root_status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 15 \
   "http://127.0.0.1:${host_port}/")
 case "$root_status" in
