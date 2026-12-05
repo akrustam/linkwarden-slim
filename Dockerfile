@@ -16,7 +16,12 @@ ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 ENV PRISMA_HIDE_UPDATE_MESSAGE=1
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 WORKDIR /data
-RUN node --version && corepack --version && corepack enable
+# Node 25+ no longer bundles Corepack. Keep a pinned build-only fallback.
+RUN set -eux; \
+  node --version; \
+  if ! command -v corepack >/dev/null 2>&1; then npm install --global --no-audit --no-fund corepack@0.34.5; fi; \
+  corepack --version; \
+  corepack enable
 RUN set -eux && \
   apt-get update && \
   apt-get install -yqq --no-install-recommends openssl && \

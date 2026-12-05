@@ -80,9 +80,9 @@ The publisher seals the default-branch packaging commit and reads its build lock
 
 ### Base images
 
-The build lock pins Node and Rust by multi-platform index digest. The resolver passes them as explicit Docker build arguments; Dockerfile has no fallback image or Monolith version. The Node (24 LTS) and Rust pins come from successful run [40687144204](https://github.com/akrustam/linkwarden-slim/actions/runs/40687144204), which built and checked amd64 and arm64. Postgres 16 Alpine and Meilisearch v1.13.3 validation dependencies are also pinned by index digest in the same lock. The resolver checks required platform descriptors without resolving mutable tags. CI infrastructure is pinned separately in the workflow: Ubuntu 24.04, Buildx v0.38.0, and digest-qualified BuildKit v0.33.1 and QEMU images. Both validation and staging use the selected Buildx builder; QEMU installs only arm64 emulation. The hosted runner image and Docker Engine still receive updates.
+The build lock pins Node and Rust by multi-platform index digest. The resolver passes them as explicit Docker build arguments; Dockerfile has no fallback image or Monolith version. The prior Node and current Rust pins come from successful run [40687144204](https://github.com/akrustam/linkwarden-slim/actions/runs/40687144204). Refresh Node within the reviewed LTS series and re-run both architecture checks. Postgres 16 Alpine and Meilisearch v1.13.3 validation dependencies are also pinned by index digest in the same lock. The resolver checks required platform descriptors without resolving mutable tags. CI infrastructure is pinned separately in the workflow: Ubuntu 24.04, Buildx v0.38.0, and digest-qualified BuildKit v0.33.1 and QEMU images. Both validation and staging use the selected Buildx builder; QEMU installs only arm64 emulation. The hosted runner image and Docker Engine still receive updates.
 
-Lock validation rejects floating tags, missing fields, unknown fields and invalid source identities. A regression test ensures Dockerfile cannot introduce floating defaults. Corepack is supplied by the pinned Node image; the build reports Node/Corepack versions before enabling Yarn. It cannot silently move to Node 26 when the `lts` alias changes.
+Lock validation rejects floating tags, missing fields, unknown fields and invalid source identities. A regression test ensures Dockerfile cannot introduce floating defaults. The build uses Corepack from the pinned Node image when available and otherwise installs an exact Corepack release in the builder, not in the runtime stage. It reports the Node and Corepack versions before enabling Yarn. It cannot silently move to Node 26 when the `lts` alias changes.
 
 Updates are deliberate: resolve and review new image index digests in `build-lock.json`, and run source tests plus both runtime gates. For a Linkwarden update, change its tag and exact commit together in that lock. A manual dispatch with another version can publish that immutable version for evaluation; it cannot advance `latest` until the reviewed pins match. CI never rewrites the pins automatically.
 
@@ -100,6 +100,8 @@ The CI fail-closed sequence is:
 4. Push a GHCR-only staging image, then smoke-test its amd64 and arm64 runtime images.
 5. Verify the browser invariant on each runtime image: there is no Chromium, and a browser-enabled configuration without a remote Playwright endpoint must fail.
 6. Test and promote the candidate, version, and guarded `latest` tags in GHCR under the freshness gate; then mirror the verified GHCR version and, when guarded `latest` moved, the GHCR `latest` tag to Docker Hub.
+
+The clean-stack runtime smoke test also uses an authenticated API request to create and read a synthetic link, and verifies it was stored in PostgreSQL. This is not a production migration rehearsal.
 
 There is no local Chromium in the image. The source and runtime gates use the same digest-pinned Postgres and Meilisearch service images. If input resolution, build, or any required test fails before promotion, no version or `latest` release tag is published.
 
@@ -134,6 +136,21 @@ Runtime starts `node apps/web/server.js` (standalone) + `tsx worker.ts`. Desktop
 ## Compose
 
 See [`docker-compose.example.yml`](./docker-compose.example.yml) for Postgres + MeiliSearch + slim Linkwarden.
+
+### Test upgrades before switching a populated installation
+
+For v2.16.3 → v2.17.0, rehearse on a separate project with a restored PostgreSQL
+backup and matching archive files (local storage or object storage). Keep the
+current image digest and the pre-upgrade backup together. The migration adds
+a required per-collection link-order field; simply starting the old image
+against the upgraded database is not a safe rollback.
+
+On the copy, verify existing links in at least two collections, creating and
+reordering links, and opening an existing saved archive. If using Meilisearch,
+restore its matching data or rebuild the index and verify a search for text
+found only in the body of an existing saved page. If using remote Playwright,
+also verify a new capture. Rehearse restoring the pre-upgrade database and
+archive data before changing a live installation.
 
 ## Local build
 
