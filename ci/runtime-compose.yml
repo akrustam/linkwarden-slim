@@ -14,7 +14,7 @@ services:
       NEXTAUTH_URL: http://localhost:3000
       NEXTAUTH_SECRET: ci-nextauth-secret-not-for-production
       MEILI_HOST: http://meilisearch:7700
-      MEILI_KEY: ci-meilisearch-key
+      MEILI_MASTER_KEY: ci-meilisearch-key
       DISABLE_BROWSER: "true"
     ports:
       - target: 3000
