@@ -39,6 +39,10 @@ Reviewed source, image digests and Monolith version: [`build-lock.json`](./build
 
 \*The `monolith` binary is in the image, but browser-driven preservation paths still require a browser or remote Playwright.
 
+**Existing archives:** When preservation is disabled, use an image with the archive refresh guard.
+The original immutable `v2.17.0` image does not have this guard. On that image, do not refresh saved formats (single, bulk, or admin), or change the URL of an archived bookmark in this mode: those actions can delete the old snapshot without replacing it. The guard does not change intentional bookmark deletion.
+
+
 ## Entrypoint OR invariant
 
 There is **no** local Chromium. On start, `docker-entrypoint.sh` requires:

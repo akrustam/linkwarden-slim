@@ -43,9 +43,11 @@ console.log(`patched ${configPath} for standalone`);
 const workerPath = path.join("apps", "worker", "worker.ts");
 const worker = fs.readFileSync(workerPath, "utf8");
 const archiveCall = "  linkProcessing(workerIntervalInSeconds);";
+const preservationDisabledExpr =
+  '[process.env.DISABLE_BROWSER, process.env.DISABLE_PRESERVATION]'
+  + '.some(value => /^(true|1|yes)$/i.test(value ?? ""))';
 const workerGuard = [
-  '  const preservationDisabled = [process.env.DISABLE_BROWSER, process.env.DISABLE_PRESERVATION]',
-  '    .some(value => /^(true|1|yes)$/i.test(value ?? ""));',
+  '  const preservationDisabled = ' + preservationDisabledExpr + ';',
   '  if (preservationDisabled) {',
   '    console.log("linkwarden-slim: browser preservation disabled; archive worker not started.");',
   '  } else {',
@@ -59,3 +61,46 @@ if (!worker.includes(workerGuard)) {
   }
   fs.writeFileSync(workerPath, worker.split("\n").map(line => line === archiveCall ? workerGuard : line).join("\n"));
 }
+
+// The refresh endpoints delete old files before the archive worker replaces
+// them. Reject requests before touching storage while that worker is disabled.
+function insertBeforeOnce(file, anchor, block) {
+  const contents = fs.readFileSync(file, "utf8");
+  if (contents.includes(block + anchor)) return;
+  if (contents.split(anchor).length !== 2) {
+    throw new Error(`expected one archive protection anchor in ${file}`);
+  }
+  fs.writeFileSync(file, contents.replace(anchor, () => block + anchor));
+}
+
+const refreshError =
+  "Archive refresh is unavailable while browser preservation is disabled. Existing archives were not changed.";
+const refreshGuard = [
+  `    if (${preservationDisabledExpr})`,
+  `      return res.status(409).json({ response: ${JSON.stringify(refreshError)} });`,
+  "",
+  "",
+].join("\n");
+
+for (const [file, anchor] of [
+  ["links/[id]/archive/index.ts", "    if (!link.url || !isValidUrl(link.url))"],
+  ["links/archive/index.ts", "    const { linkIds } = dataValidation.data;"],
+  ["worker/preservation.tsx", "    const { action } = dataValidation.data;"],
+]) {
+  insertBeforeOnce(path.join("apps", "web", "pages", "api", "v1", file), anchor, refreshGuard);
+}
+
+// Changing a URL also invalidates its saved formats. Do not retain an old
+// snapshot under a different URL or block metadata edits of existing bookmarks.
+insertBeforeOnce(
+  path.join("apps", "web", "lib", "api", "controllers", "links", "linkId", "updateLinkById.ts"),
+  "      await removeFiles(oldLink.id, oldLink.collectionId);",
+  [
+    `      if (${preservationDisabledExpr} &&`,
+    '          [oldLink.image, oldLink.pdf, oldLink.readable, oldLink.monolith, oldLink.preview]',
+    '            .some(value => value && value !== "unavailable")) {',
+    '        return { status: 409, response: "Cannot change the URL of an archived link while browser preservation is disabled. The original link and its archives were not changed." };',
+    '      }',
+    '',
+  ].join("\n"),
+);
