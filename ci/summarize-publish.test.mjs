@@ -63,3 +63,26 @@ test('rejects malformed results, versions, and CLI modes', async () => {
   assert.equal(extra.status, 1);
   assert.match(extra.stderr, /usage:/);
 });
+
+test('publishes the summary under the Slim revision, not the upstream tag', async () => {
+  const result = await runSummary({ result: '{"latest":"published"}\n', version: 'v2.17.0-slim.1' });
+  assert.equal(result.status, 0);
+  assert.match(result.summary, /v2[.]17[.]0-slim[.]1/);
+});
+
+for (const [upstreamTag, expected] of [['v2.17.0', 'v2.17.0-slim.1'], ['v2.18.0', 'v2.18.0'], ['v2.17.0-slim.1', null]]) {
+  test(`resolves the registry tag from ${upstreamTag}`, async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'linkwarden-release-tag-'));
+    const input = join(directory, 'input.json');
+    await writeFile(input, JSON.stringify({ upstreamTag }));
+    const tagScript = new URL('./release-tag.mjs', import.meta.url);
+    const result = spawnSync(process.execPath, [tagScript.pathname, input], { encoding: 'utf8' });
+    if (expected === null) {
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /Invalid upstream release tag/);
+    } else {
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout, expected);
+    }
+  });
+}

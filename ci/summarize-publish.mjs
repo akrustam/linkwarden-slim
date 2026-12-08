@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 import { appendFile, readFile } from 'node:fs/promises';
 
-const RELEASE_TAG = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
+const RELEASE_TAG = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-slim\.[1-9]\d*)?$/;
 const LATEST_STATES = new Set(['published', 'skipped-stale', 'skipped-freshness-error']);
 
 function usage() {
-  throw new Error('usage: node ci/summarize-publish.mjs --result FILE --version vX.Y.Z --summary FILE --env FILE');
+  throw new Error('usage: node ci/summarize-publish.mjs --result FILE --version vX.Y.Z[-slim.N] --summary FILE --env FILE');
 }
 
 function parseOptions(argv) {
