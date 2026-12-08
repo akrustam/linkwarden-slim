@@ -139,7 +139,7 @@ jobs:
             "${resolver_args[@]}"
 
           recipe_id="$(node -e 'process.stdout.write(require(process.argv[1]).recipe.recipeId)' "$input_json")"
-          version="$(node -e 'process.stdout.write(require(process.argv[1]).upstreamTag)' "$input_json")"
+          version="$(node ci/release-tag.mjs "$input_json")"
           owner_lc="$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
           FRESH_ARGS="$(node ci/resolve-publish-input.mjs --print-fresh-args \
             --regctl "$regctl_path" \

@@ -6,7 +6,7 @@ Unofficial **slim** multi-arch Docker image of [Linkwarden](https://github.com/l
 - Default runtime: `DISABLE_BROWSER=true`.
 - Image name: `linkwarden-slim`
 - Platforms: `linux/amd64`, `linux/arm64`
-- Tags: `vX.Y.Z` (same as [upstream releases](https://github.com/linkwarden/linkwarden/releases)) and `latest`
+- Tags: `vX.Y.Z` (same as [upstream releases](https://github.com/linkwarden/linkwarden/releases)), `vX.Y.Z-slim.N` for Slim-only revisions, and `latest`
 
 Not affiliated with the Linkwarden project. See [Disclaimer](#disclaimer).
 
@@ -38,6 +38,10 @@ Reviewed source, image digests and Monolith version: [`build-lock.json`](./build
 | Viewing **already** saved archives | Wayback capture for new links |
 
 \*The `monolith` binary is in the image, but browser-driven preservation paths still require a browser or remote Playwright.
+
+**Existing archives:** When preservation is disabled, use `v2.17.0-slim.1` for the archive refresh guard. It runs upstream Linkwarden v2.17.0.
+The original immutable `v2.17.0` image does not have this guard. On that image, do not refresh saved formats (single, bulk, or admin), or change the URL of an archived bookmark in this mode: those actions can delete the old snapshot without replacing it. The guard does not change intentional bookmark deletion.
+
 
 ## Entrypoint OR invariant
 
@@ -105,7 +109,7 @@ The clean-stack runtime smoke test also uses an authenticated API request to cre
 
 There is no local Chromium in the image. The source and runtime gates use the same digest-pinned Postgres and Meilisearch service images. If input resolution, build, or any required test fails before promotion, no version or `latest` release tag is published.
 
-`vX.Y.Z` tags are immutable. A base- or packaging-only update never overwrites an existing version tag; it may advance the guarded mutable `latest` tag after the candidate passes the gates and fresh inputs still match. The fresh gate re-reads the complete lock from current `main` and requires both the sealed application build recipe and the resolved Postgres/Meilisearch validation dependency refs to match. Fresh-check arguments carry only the packaging repository URL and the registry tool path; they cannot preserve stale base or service pins. `latest` is evaluated after immutable promotion, so an older manual version does not replace a newer valid `latest` when current inputs have changed.
+Both `vX.Y.Z` and `vX.Y.Z-slim.N` tags are immutable. A base- or packaging-only update never overwrites an existing version tag; it may get a new Slim revision tag and advance the guarded mutable `latest` tag after the candidate passes the gates and fresh inputs still match. The fresh gate re-reads the complete lock from current `main` and requires both the sealed application build recipe and the resolved Postgres/Meilisearch validation dependency refs to match. Fresh-check arguments carry only the packaging repository URL and the registry tool path; they cannot preserve stale base or service pins. `latest` is evaluated after immutable promotion, so an older manual version does not replace a newer valid `latest` when current inputs have changed.
 
 The exact tested artifact is the release authority. The recipe seals source and base-image identity, not a snapshot of every package repository: APT content can change between builds and is not snapshot-pinned.
 
